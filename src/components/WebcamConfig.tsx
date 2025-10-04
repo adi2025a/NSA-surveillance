@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
 import Webcam from 'react-webcam';
 import { ArrowLeft, Shield, Video, Check } from 'lucide-react';
@@ -9,53 +9,57 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 
 interface WebcamConfigProps {
   onBack: () => void;
-  onConnect: (config: { deviceId: string; resolution: string }) => void;
+  onConnect: (config: { deviceId: string; resolution: string; stream: MediaStream }) => void; // <- include stream
 }
 
 export function WebcamConfig({ onBack, onConnect }: WebcamConfigProps) {
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDevice, setSelectedDevice] = useState('');
   const [resolution, setResolution] = useState('1920x1080');
   const [isConnecting, setIsConnecting] = useState(false);
 
   const webcamRef = useRef<Webcam>(null);
 
+  // Fetch available video devices
+  useEffect(() => {
+    navigator.mediaDevices.enumerateDevices().then((deviceInfos) => {
+      const videoDevices = deviceInfos.filter(d => d.kind === 'videoinput');
+      setDevices(videoDevices);
+      if (videoDevices.length > 0) setSelectedDevice(videoDevices[0].deviceId);
+    });
+  }, []);
+
   const handleConnect = async () => {
-  if (!selectedDevice) return;
-  setIsConnecting(true);
+    if (!selectedDevice) return;
+    setIsConnecting(true);
 
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        deviceId: selectedDevice === 'default' ? undefined : selectedDevice,
-        width,
-        height,
-      },
-      audio: false,
-    });
+    const [width, height] = resolution.split('x').map(Number);
 
-    onConnect({
-      deviceId: selectedDevice,
-      resolution,
-      stream, // pass the live MediaStream
-    });
-  } catch (err) {
-    console.error('Webcam access denied:', err);
-  } finally {
-    setIsConnecting(false);
-  }
-};
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: selectedDevice === 'default' ? undefined : selectedDevice,
+          width,
+          height,
+        },
+        audio: false,
+      });
 
-
-  // Convert resolution string to width and height
-  const [width, height] = resolution.split('x').map(Number);
+      onConnect({
+        deviceId: selectedDevice,
+        resolution,
+        stream:stream,
+      });
+    } catch (err) {
+      console.error('Webcam access denied:', err);
+      alert('Cannot access webcam. Please check permissions.');
+    } finally {
+      setIsConnecting(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-blue-900 dark relative overflow-hidden">
-      {/* ...Animated background and grid overlay remain the same... */}
-
-      {/* Header remains the same */}
-
-      {/* Main Content */}
+    <div className="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-blue-900 relative overflow-hidden">
       <div className="relative z-10 container mx-auto px-6 py-16">
         <div className="max-w-2xl mx-auto">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
@@ -74,10 +78,11 @@ export function WebcamConfig({ onBack, onConnect }: WebcamConfigProps) {
                       <SelectValue placeholder="Choose a camera device" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="default">Integrated Webcam</SelectItem>
-                      <SelectItem value="usb-1">USB Camera 1</SelectItem>
-                      <SelectItem value="usb-2">USB Camera 2</SelectItem>
-                      <SelectItem value="external">External HD Camera</SelectItem>
+                      {devices.map((device) => (
+                        <SelectItem key={device.deviceId} value={device.deviceId}>
+                          {device.label || 'Unnamed Camera'}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -99,7 +104,7 @@ export function WebcamConfig({ onBack, onConnect }: WebcamConfigProps) {
                   </Select>
                 </div>
 
-                {/* Real Webcam Preview */}
+                {/* Webcam Preview */}
                 {selectedDevice && (
                   <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                     <Label>Preview</Label>
@@ -108,16 +113,14 @@ export function WebcamConfig({ onBack, onConnect }: WebcamConfigProps) {
                         audio={false}
                         ref={webcamRef}
                         videoConstraints={{
-                          width,
-                          height,
+                          width: parseInt(resolution.split('x')[0]),
+                          height: parseInt(resolution.split('x')[1]),
                           deviceId: selectedDevice === 'default' ? undefined : selectedDevice,
                         }}
                         className="w-full h-full object-cover"
                       />
                       <div className="absolute top-3 left-3 px-3 py-1 bg-black/70 border border-blue-500/30 rounded text-blue-500">
-                        {selectedDevice === 'default' ? 'Integrated Webcam' :
-                         selectedDevice === 'usb-1' ? 'USB Camera 1' :
-                         selectedDevice === 'usb-2' ? 'USB Camera 2' : 'External HD Camera'}
+                        {devices.find(d => d.deviceId === selectedDevice)?.label || 'Camera'}
                       </div>
                       <div className="absolute top-3 right-3 px-3 py-1 bg-blue-500/20 border border-blue-500/30 rounded text-blue-500">
                         {resolution}

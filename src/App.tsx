@@ -29,6 +29,7 @@ interface CameraFeed {
   type: 'webcam' | 'ip' | 'rtsp' | 'drone';
   name: string;
   config: any;
+  stream: MediaStream; 
 }
 
 export default function App() {
@@ -52,45 +53,66 @@ export default function App() {
     setCameraFeeds([]);
   };
 
-  const handleWebcamConnect = (config: any) => {
-    const newFeed: CameraFeed = {
-      id: `webcam-${Date.now()}`,
-      type: 'webcam',
-      name: 'Webcam',
-      config,
+  const createStreamFromURL = (url: string): Promise<MediaStream> => {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.src = url;
+    video.crossOrigin = 'anonymous';
+    video.autoplay = true;
+    video.muted = true;
+    video.onloadedmetadata = () => {
+      const stream = (video as any).captureStream();
+      resolve(stream);
     };
-    setCameraFeeds([...cameraFeeds, newFeed]);
-    setCurrentPage('live-camera');
-  };
+    video.onerror = (e) => reject(e);
+  });
+};
 
-  const handleIPCameraConnect = (config: any) => {
-    const newFeed: CameraFeed = {
-      id: `ip-${Date.now()}`,
-      type: 'ip',
-      name: 'IP Camera',
-      config,
-    };
-    setCameraFeeds([...cameraFeeds, newFeed]);
-    setCurrentPage('live-camera');
-  };
 
-  const handleRTSPConnect = (config: any) => {
+  const handleWebcamConnect = (config: { deviceId: string; resolution: string; stream: MediaStream }) => {
+  const newFeed: CameraFeed = {
+    id: `webcam-${Date.now()}`,
+    type: 'webcam',
+    name: 'Webcam',
+    config: { deviceId: config.deviceId, resolution: config.resolution },
+    stream: config.stream, // <- directly using the MediaStream from WebcamConfig
+  };
+  setCameraFeeds([...cameraFeeds, newFeed]);
+  setCurrentPage('live-camera'); // navigate to LiveCamera page
+};
+
+
+  const handleIPCameraConnect = (config: { url: string }) => {
+  const newFeed: CameraFeed = {
+    id: `ip-${Date.now()}`,
+    type: 'ip',
+    name: 'IP Camera',
+    config,        // contains url
+    stream: null as any, // we will render via <video>/<img> later
+  };
+  setCameraFeeds([...cameraFeeds, newFeed]);
+  setCurrentPage('live-camera');
+};
+
+  const handleRTSPConnect = (stream: MediaStream,config: any) => {
     const newFeed: CameraFeed = {
       id: `rtsp-${Date.now()}`,
       type: 'rtsp',
       name: 'RTSP Stream',
       config,
+      stream,
     };
     setCameraFeeds([...cameraFeeds, newFeed]);
     setCurrentPage('live-camera');
   };
 
-  const handleDroneConnect = (config: any) => {
+  const handleDroneConnect = (stream: MediaStream,config: any) => {
     const newFeed: CameraFeed = {
       id: `drone-${Date.now()}`,
       type: 'drone',
       name: 'Drone Camera',
       config,
+      stream,
     };
     setCameraFeeds([...cameraFeeds, newFeed]);
     setCurrentPage('live-camera');

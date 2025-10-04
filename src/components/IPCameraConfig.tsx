@@ -8,7 +8,7 @@ import { Label } from './ui/label';
 
 interface IPCameraConfigProps {
   onBack: () => void;
-  onConnect: (config: { url: string }) => void;
+  onConnect: (config: { url: string }) => void; // keep URL only
 }
 
 export function IPCameraConfig({ onBack, onConnect }: IPCameraConfigProps) {
@@ -16,32 +16,48 @@ export function IPCameraConfig({ onBack, onConnect }: IPCameraConfigProps) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [testSuccess, setTestSuccess] = useState(false);
 
-  const handleTestConnection = () => {
-    if (!url) return;
-    setIsConnecting(true);
-    setTestSuccess(false);
-    
-    // Try loading as an image (MJPEG) or HLS test
-    const img = new Image();
-    img.src = url;
-    img.onload = () => {
-      setIsConnecting(false);
-      setTestSuccess(true);
-    };
-    img.onerror = () => {
-      setIsConnecting(false);
-      setTestSuccess(false);
-      alert('Unable to reach the camera URL. Check CORS or URL.');
-    };
+  const createStreamFromURL = (url: string): Promise<MediaStream> => {
+    return new Promise((resolve, reject) => {
+      const video = document.createElement('video');
+      video.src = url;
+      video.crossOrigin = 'anonymous';
+      video.autoplay = true;
+      video.muted = true;
+      video.onloadedmetadata = () => {
+        const stream = (video as any).captureStream();
+        resolve(stream);
+      };
+      video.onerror = (e) => reject(e);
+    });
   };
 
+  const handleTestConnection = async () => {
+  if (!url) return;
+  setIsConnecting(true);
+  setTestSuccess(false);
+
+  try {
+    // Try fetching first few bytes (works for MJPEG/HLS)
+    const response = await fetch(url, { method: 'GET', mode: 'no-cors' });
+    if (response.ok || response.type === 'opaque') {
+      setTestSuccess(true);
+    } else {
+      throw new Error('Cannot reach camera');
+    }
+  } catch (err) {
+    console.error(err);
+    alert('Unable to reach camera URL. Check CORS or URL.');
+    setTestSuccess(false);
+  } finally {
+    setIsConnecting(false);
+  }
+};
+
   const handleConnect = () => {
-    if (!url) return;
-    setIsConnecting(true);
-    setTimeout(() => {
-      onConnect({ url });
-    }, 500);
-  };
+  if (!url) return;
+  if (!testSuccess) return alert('Please test connection first.');
+  onConnect({ url }); // pass URL directly
+};
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-blue-900 relative overflow-hidden">
